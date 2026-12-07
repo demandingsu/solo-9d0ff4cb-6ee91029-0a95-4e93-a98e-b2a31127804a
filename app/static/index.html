@@ -47,6 +47,16 @@
       repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0/16px 16px; }
   .muted { color:#888; font-size:12px; }
   code { background:#f0ece4; padding:1px 5px; border-radius:4px; }
+  a.btn { display:inline-block; text-decoration:none; font:inherit; padding:6px 14px;
+          border-radius:6px; border:1px solid var(--accent); background:#fff; color:var(--accent); }
+  a.btn:hover { background:var(--accent); color:#fff; }
+  #busyHint { display:none; font-size:12px; color:var(--accent); margin-left:10px; }
+  #busyHint.on { display:inline; }
+  #busyHint::before { content:""; display:inline-block; width:9px; height:9px; margin-right:6px;
+      border:2px solid var(--accent); border-top-color:transparent; border-radius:50%;
+      vertical-align:-1px; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .rev-tag { font-size:11px; color:#999; margin-left:8px; }
 </style>
 </head>
 <body>
@@ -63,7 +73,10 @@
     <div class="row">
       <input type="file" id="fileInput" accept="image/png" multiple>
       <button id="uploadBtn">上传 PNG</button>
+      <button id="refreshBtn">刷新状态</button>
       <button class="danger" id="resetBtn">清空全部</button>
+      <span id="busyHint">正在求解并渲染新拼稿（其他标签页仍可查看旧页位、下载上次成功的 PNG）…</span>
+      <span id="revInfo" class="rev-tag"></span>
     </div>
   </section>
 
@@ -101,17 +114,16 @@
   </section>
 
   <section class="montage">
-    <h2>5. 拼稿结果</h2>
+    <h2>5. 拼稿结果 <span id="montageRev" class="rev-tag"></span></h2>
     <div id="solutionInfo" class="muted">尚未求解</div>
     <p style="margin:10px 0">
-      <a id="downloadLink" download="montage.png" style="display:none">
-        <button type="button">下载拼稿 PNG</button>
-      </a>
+      <a id="downloadLink" class="btn" download="montage.png" style="display:none">下载拼稿 PNG</a>
       <span id="noMontage" class="muted">还没有可用拼稿</span>
+      <span class="muted" style="margin-left:10px">下载始终取最近一次成功生成的拼稿；重新拼合期间不受影响。</span>
     </p>
     <div id="montageBox"></div>
   </section>
 </main>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v=20261207-fix2"></script>
 </body>
 </html>

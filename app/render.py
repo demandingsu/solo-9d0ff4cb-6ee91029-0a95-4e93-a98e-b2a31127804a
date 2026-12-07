@@ -7,6 +7,18 @@ import io
 from PIL import Image
 
 
+# Conservative safety caps for the composed canvas.  Translations come from
+# integer constraints whose tolerance is user supplied, so an extreme value
+# could otherwise request a canvas of 10^12 px and crash the C renderer with
+# OverflowError.  Exceeding these is reported as a recoverable "出图失败".
+MAX_CANVAS_SIDE = 30000          # px per dimension
+MAX_CANVAS_PIXELS = 120_000_000  # total pixels (~480 MB RGBA worst case)
+
+
+class RenderError(ValueError):
+    """Raised when a montage cannot be rendered for a recoverable reason."""
+
+
 def render_montage(page_images, translations, order=None):
     """Render a montage PNG.
 
@@ -20,7 +32,7 @@ def render_montage(page_images, translations, order=None):
     height) of the produced canvas.
     """
     if not translations:
-        raise ValueError("没有可拼入的页")
+        raise RenderError("没有可拼入的页（所有页都还是待拼）")
 
     paint_order = order if order is not None else sorted(translations)
     widths = {pid: img.width for pid, img in page_images.items()}
@@ -35,6 +47,19 @@ def render_montage(page_images, translations, order=None):
     min_y, max_y = min(ys), max(ys)
     canvas_w = max_x - min_x
     canvas_h = max_y - min_y
+    if canvas_w <= 0 or canvas_h <= 0:
+        raise RenderError(f"拼画画布尺寸非法：{canvas_w} × {canvas_h}")
+    if (
+        canvas_w > MAX_CANVAS_SIDE
+        or canvas_h > MAX_CANVAS_SIDE
+        or canvas_w * canvas_h > MAX_CANVAS_PIXELS
+    ):
+        raise RenderError(
+            f"拼画画布过大（{canvas_w} × {canvas_h} px，"
+            f"共 {canvas_w * canvas_h:,} 像素），超过安全上限 "
+            f"单边 {MAX_CANVAS_SIDE} px / 总像素 {MAX_CANVAS_PIXELS:,}；"
+            "请调小容差，或把固定坐标、点对位置改到合理范围后重试"
+        )
 
     canvas = Image.new("RGBA", (canvas_w, canvas_h), (255, 255, 255, 0))
     # paint in the given (upload) order so later pages overlay earlier ones

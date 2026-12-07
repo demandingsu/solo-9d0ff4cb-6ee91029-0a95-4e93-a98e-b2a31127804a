@@ -42,7 +42,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-INF = 10**12
+INF = 10**100
 
 
 @dataclass
@@ -86,7 +86,13 @@ class SolveResult:
 
 
 def _floyd(nodes, edges):
-    """edges: list of (u, v, w) meaning v - u <= w. Returns dist matrix."""
+    """edges: list of (u, v, w) meaning v - u <= w. Returns (idx, dist).
+
+    Unreachable pairs stay exactly INF.  Both legs of every relaxation are
+    guarded: adding a finite distance to INF must never produce a value just
+    below INF, which would make disconnected nodes look reachable (and then
+    yield enormous fake translations).
+    """
     idx = {node: k for k, node in enumerate(nodes)}
     n = len(nodes)
     dist = [[INF] * n for _ in range(n)]
@@ -104,10 +110,18 @@ def _floyd(nodes, edges):
                 continue
             di = dist[i]
             for j in range(n):
-                nd = dik + dk[j]
+                dkj = dk[j]
+                if dkj == INF:
+                    continue
+                nd = dik + dkj
                 if nd < di[j]:
                     di[j] = nd
     return idx, dist
+
+
+def _reachable(d, i, j):
+    """True when a real finite path exists (INF sentinel must not count)."""
+    return d[i][j] < INF // 2
 
 
 def solve(page_ids, pairs, pins, first_page_id):
@@ -168,8 +182,10 @@ def solve(page_ids, pairs, pins, first_page_id):
     for pid in page_ids:
         kx = idx_x[pid]
         ky = idx_y[pid]
-        # reachable from x0 in both dimensions?
-        if dist_x[k0x][kx] == INF or dist_y[k0y][ky] == INF:
+        # reachable from x0 in both dimensions?  A page with no constraint
+        # path back to the reference/fixed anchor stays pending and must
+        # never receive a (garbage) translation or enter the montage.
+        if not _reachable(dist_x, k0x, kx) or not _reachable(dist_y, k0y, ky):
             pending.append(pid)
             continue
         # -dist[i][x0] <= v <= dist[x0][i]
