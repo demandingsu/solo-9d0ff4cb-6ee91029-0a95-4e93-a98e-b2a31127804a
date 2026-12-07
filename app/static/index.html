@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>刺绣底稿拼稿</title>
+<style>
+  :root { --bd:#d8d4cc; --bg:#f7f5f0; --accent:#8a5a2b; --ok:#2e7d32; --bad:#c62828; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+         background:var(--bg); color:#2b2620; }
+  header { padding:14px 22px; background:#fff; border-bottom:1px solid var(--bd); }
+  header h1 { margin:0; font-size:19px; color:var(--accent); }
+  header p { margin:4px 0 0; font-size:12px; color:#777; }
+  main { padding:18px 22px; max-width:1280px; margin:0 auto; }
+  section { background:#fff; border:1px solid var(--bd); border-radius:8px;
+            padding:14px 16px; margin-bottom:16px; }
+  section h2 { margin:0 0 10px; font-size:15px; color:var(--accent); }
+  button { font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--accent);
+           background:#fff; color:var(--accent); cursor:pointer; }
+  button:hover { background:var(--accent); color:#fff; }
+  button.danger { border-color:var(--bad); color:var(--bad); }
+  button.danger:hover { background:var(--bad); color:#fff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  input, select { font:inherit; padding:5px 8px; border:1px solid var(--bd); border-radius:6px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { border:1px solid var(--bd); padding:6px 8px; text-align:left; }
+  th { background:#f0ece4; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
+  .page-card { border:1px solid var(--bd); border-radius:8px; padding:8px; background:#fcfbf8; }
+  .page-card.sel { outline:2px solid var(--accent); }
+  .page-card h3 { margin:0 0 6px; font-size:13px; word-break:break-all; }
+  .page-meta { font-size:11px; color:#777; margin:4px 0; }
+  canvas { width:100%; border:1px solid var(--bd); background:#fff; cursor:crosshair;
+           image-rendering: pixelated; }
+  .marker-hint { font-size:12px; margin:6px 0; min-height:18px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .tag { display:inline-block; font-size:11px; padding:1px 7px; border-radius:10px;
+         background:#eee; margin-left:6px; }
+  .tag.first { background:#efe3d2; color:var(--accent); }
+  .tag.pinned { background:#e3f0e4; color:var(--ok); }
+  .tag.pending { background:#fbeaea; color:var(--bad); }
+  #banner { margin-bottom:14px; padding:10px 14px; border-radius:8px; display:none; font-size:13px; }
+  #banner.ok { display:block; background:#e8f3e9; color:var(--ok); border:1px solid #b6d8b9; }
+  #banner.err { display:block; background:#fbe9e9; color:var(--bad); border:1px solid #e3b6b6; }
+  .montage img { max-width:100%; border:1px solid var(--bd); background:
+      repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0/16px 16px; }
+  .muted { color:#888; font-size:12px; }
+  code { background:#f0ece4; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>刺绣底稿拼稿</h1>
+  <p>上传同向、同尺度的 PNG 分张扫描页 → 在重叠处成对标记对应点并填写像素容差 →
+     以首图为基准整数像素平移拼合。约束无解时自动退回上次拼稿。</p>
+</header>
+<main>
+  <div id="banner"></div>
+
+  <section>
+    <h2>1. 上传分张（首张为基准页，平移固定为 0,0）</h2>
+    <div class="row">
+      <input type="file" id="fileInput" accept="image/png" multiple>
+      <button id="uploadBtn">上传 PNG</button>
+      <button class="danger" id="resetBtn">清空全部</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 选两张页，在重叠区域各点一下对应点</h2>
+    <div class="row" style="margin-bottom:10px">
+      <label>容差（像素，横纵各自独立判定）
+        <input type="number" id="tolerance" value="5" min="0" style="width:90px">
+      </label>
+      <button id="addPairBtn" disabled>提交这对点</button>
+      <button id="clearPickBtn" disabled>清除当前选点</button>
+      <span class="muted">先点 A 页上的点，再点 B 页上的点；点错可清除重选。</span>
+    </div>
+    <div id="picking" class="marker-hint muted">尚未选点</div>
+    <div class="grid" id="pageGrid"></div>
+  </section>
+
+  <section>
+    <h2>3. 点对约束</h2>
+    <table>
+      <thead><tr>
+        <th>#</th><th>页 A</th><th>A 点 (x,y)</th><th>页 B</th><th>B 点 (x,y)</th>
+        <th>容差</th><th>操作</th>
+      </tr></thead>
+      <tbody id="pairRows"><tr><td colspan="7" class="muted">暂无点对</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. 固定页位置（整数像素，相对首图）</h2>
+    <table>
+      <thead><tr><th>页</th><th>状态</th><th>可行 dx 范围</th><th>可行 dy 范围</th>
+        <th>固定为 dx,dy</th><th></th></tr></thead>      <tbody id="pinRows"><tr><td colspan="6" class="muted">暂无页</td></tr></tbody>
+    </table>
+  </section>
+
+  <section class="montage">
+    <h2>5. 拼稿结果</h2>
+    <div id="solutionInfo" class="muted">尚未求解</div>
+    <p style="margin:10px 0">
+      <a id="downloadLink" download="montage.png" style="display:none">
+        <button type="button">下载拼稿 PNG</button>
+      </a>
+      <span id="noMontage" class="muted">还没有可用拼稿</span>
+    </p>
+    <div id="montageBox"></div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

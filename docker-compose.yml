@@ -1,0 +1,8 @@
+services:
+  web:
+    build: .
+    image: embroidery-stitch:latest
+    container_name: embroidery-stitch
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
